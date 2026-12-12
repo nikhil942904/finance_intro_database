@@ -46,13 +46,15 @@ $conn->set_charset("utf8mb4");
 if ($_SERVER["REQUEST_METHOD"] === "GET") {
 
     $sql = "SELECT
-                service_id AS id,
-                icon AS image,
+                id,
+                service,
+                icon,
                 title,
                 description,
-                features
+                features,
+                created_at
             FROM services
-            ORDER BY service_id DESC";
+            ORDER BY id DESC";
 
     $result = $conn->query($sql);
 
@@ -99,31 +101,43 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             "message" => "Invalid JSON data."
         ]);
 
+        $conn->close();
         exit();
     }
 
+    $service = trim($data["service"] ?? "");
     $title = trim($data["title"] ?? "");
     $description = trim($data["description"] ?? "");
-    $icon = trim($data["image"] ?? "");
+
+    // Support both icon and image property
+    $icon = trim($data["icon"] ?? $data["image"] ?? "");
+
     $features = trim($data["features"] ?? "");
 
-    if ($title === "" || $description === "") {
+    // Validate required fields
+    if ($service === "" || $title === "" || $description === "") {
+
         http_response_code(400);
 
         echo json_encode([
             "success" => false,
-            "message" => "Title and description are required."
+            "message" => "Service, title and description are required."
         ]);
 
+        $conn->close();
         exit();
     }
 
+    // Insert service into database
     $stmt = $conn->prepare(
-        "INSERT INTO services (icon, title, description, features)
-         VALUES (?, ?, ?, ?)"
+        "INSERT INTO services
+            (service, icon, title, description, features, created_at)
+         VALUES
+            (?, ?, ?, ?, ?, NOW())"
     );
 
     if (!$stmt) {
+
         http_response_code(500);
 
         echo json_encode([
@@ -131,11 +145,13 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
             "message" => "Unable to prepare SQL statement."
         ]);
 
+        $conn->close();
         exit();
     }
 
     $stmt->bind_param(
-        "ssss",
+        "sssss",
+        $service,
         $icon,
         $title,
         $description,
@@ -156,7 +172,7 @@ if ($_SERVER["REQUEST_METHOD"] === "POST") {
 
         echo json_encode([
             "success" => false,
-            "message" => "Unable to add service."
+            "message" => "Unable to add service: " . $stmt->error
         ]);
     }
 
